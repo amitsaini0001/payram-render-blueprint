@@ -1,0 +1,84 @@
+# =============================================================================
+# Render.com Blueprint for PayRam — beemur-payram
+# https://docs.payram.com/deployment-guide/quick-setup
+#
+# Deploy steps:
+#   1. Push this file as `render.yaml` to the root of your repo
+#   2. Render Dashboard → New → Blueprint → connect your repo
+#   3. When prompted, paste your AES_KEY (generate with: openssl rand -hex 32)
+#   4. Hit Deploy
+# =============================================================================
+
+databases:
+  - name: payram-db
+    databaseName: payram
+    user: payram
+    plan: basic-4gb        # 2CPU / 4 GB RAM — matches PayRam's minimum requirement
+    region: singapore
+
+services:
+  - type: web
+    name: payram
+    runtime: image
+    image:
+      url: docker.io/payramapp/payram:latest  # pin to a version tag in production
+    region: singapore
+    plan: pro              # 2 vCPU / 4 GB RAM — PayRam minimum requirement
+    autoDeploy: false      # payment gateway — deploy manually and deliberately
+
+    healthCheckPath: /api/v1/health
+
+    disk:
+      name: payram-data
+      mountPath: /root/payram
+      sizeGB: 50
+
+    envVars:
+      - key: SERVER
+        value: PRODUCTION
+
+      - key: BLOCKCHAIN_NETWORK_TYPE
+        value: mainnet
+
+      # AES-256 hot-wallet encryption key — NEVER commit to git
+      # Generate with: openssl rand -hex 32
+      # Render will prompt you for this value during Blueprint setup
+      - key: AES_KEY
+        sync: false
+
+      # Database — auto-wired from the managed Postgres above
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: payram-db
+          property: host
+
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: payram-db
+          property: port
+
+      - key: POSTGRES_DATABASE
+        fromDatabase:
+          name: payram-db
+          property: database
+
+      - key: POSTGRES_USERNAME
+        fromDatabase:
+          name: payram-db
+          property: user
+
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: payram-db
+          property: password
+
+      - key: POSTGRES_SSLMODE
+        value: require
+
+      # Render terminates TLS at its edge — PayRam does not need its own cert
+      # This is equivalent to Option 3 (External SSL) in the PayRam setup wizard
+      - key: SSL_CERT_PATH
+        value: ""
+
+      - key: PAYMENTS_APP_SERVER_URL
+        value: https://x.payram.com
